@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Темний AMOLED фон -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M24,0 L84,0 Q108,0 108,24 L108,84 Q108,108 84,108 L24,108 Q0,108 0,84 L0,24 Q0,0 24,0 Z" />
+
+    <!-- Синя рамка календаря -->
+    <path
+        android:fillColor="#0381FE"
+        android:pathData="M24,28 L84,28 Q88,28 88,32 L88,42 L20,42 L20,32 Q20,28 24,28 Z" />
+
+    <!-- Основне тіло календаря -->
+    <path
+        android:fillColor="#1E293B"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="2.5"
+        android:pathData="M22,42 L86,42 L86,82 Q86,88 80,88 L28,88 Q22,88 22,82 Z" />
+
+    <!-- Кріплення календаря -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M34,20 L40,20 L40,34 L34,34 Z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M68,20 L74,20 L74,34 L68,34 Z" />
+
+    <!-- Смужки змін усередині -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M31,52 L55,52 L55,60 L31,60 Z" />
+    <path
+        android:fillColor="#3B82F6"
+        android:pathData="M59,52 L77,52 L77,60 L59,60 Z" />
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M31,66 L77,66 L77,74 L31,74 Z" />
+</vector>
