@@ -25,7 +25,7 @@ class MainActivity : AppCompatActivity() {
             databaseEnabled = true
         }
         webView.webViewClient = WebViewClient()
-        webView.loadUrl("https://github.com/ibandito/SES_hub")
+        webView.loadUrl("https://ibandito.github.io/SES_hub/")
 
         setContentView(webView)
     }
