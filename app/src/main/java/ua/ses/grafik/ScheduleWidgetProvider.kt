@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.text.Html
 import android.widget.RemoteViews
 import org.json.JSONObject
 import java.net.URL
@@ -24,17 +25,32 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val empRow = prefs.getInt("emp_row_$widgetId", -1)
             val empName = prefs.getString("emp_name_$widgetId", "Усі") ?: "Усі"
+            val opacityPercent = prefs.getInt("opacity_$widgetId", 85)
 
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
 
-            // Тап по тілу віджета -> відкриває додаток
+            // Застосовуємо прозорість фону (0..255)
+            val alpha = (opacityPercent * 255) / 100
+            views.setInt(R.id.widget_bg_layer, "setImageAlpha", alpha)
+
+            // Тап по тілу -> відкриває додаток
             val appIntent = Intent(context, MainActivity::class.java)
             val appPending = PendingIntent.getActivity(
                 context, widgetId, appIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_root, appPending)
 
-            // Тап по кнопці оновлення -> оновлює всі віджети
+            // Тап по шестерні -> відкриває налаштування саме цього віджета
+            val cfgIntent = Intent(context, WidgetConfigActivity::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val cfgPending = PendingIntent.getActivity(
+                context, 200 + widgetId, cfgIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_settings, cfgPending)
+
+            // Тап по кнопці оновлення
             val refreshIntent = Intent(context, ScheduleWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH
             }
@@ -43,7 +59,6 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_refresh, refreshPending)
 
-            views.setTextViewText(R.id.widget_body, "Оновлення графіка...")
             manager.updateAppWidget(widgetId, views)
 
             thread {
@@ -56,7 +71,6 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     val values = json.getJSONArray("values")
                     val backgrounds = json.getJSONArray("backgrounds")
                     val daysRow = values.getJSONArray(4)
-                    val dowRow = values.getJSONArray(5)
 
                     val calToday = Calendar.getInstance()
                     val todayStr = calToday.get(Calendar.DAY_OF_MONTH).toString()
@@ -68,56 +82,54 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                     val timeStr = String.format("%02d:%02d", calToday.get(Calendar.HOUR_OF_DAY), calToday.get(Calendar.MINUTE))
 
                     if (empRow in 6..9) {
-                        // РЕЖИМ: ОДИН ПРАЦІВНИК (Сьогодні + Завтра)
+                        // РЕЖИМ: ОСОБИСТИЙ ("Сьогодні ви ...", "Завтра ви ...")
                         val realName = values.getJSONArray(empRow).optString(1).trim().ifEmpty { empName }
                         views.setTextViewText(R.id.widget_title, "SES • $realName")
 
-                        val sb = StringBuilder()
-                        if (todayCol != -1) {
-                            val dow = dowRow.optString(todayCol).trim()
-                            val st = formatShift(
+                        val todayHtml = if (todayCol != -1) {
+                            val st = formatNiceStatus(
                                 values.getJSONArray(empRow).optString(todayCol).trim(),
                                 backgrounds.getJSONArray(empRow).optString(todayCol).trim()
                             )
-                            sb.append("Сьогодні ($todayStr, $dow): $st")
+                            "<font color='#94A3B8'>Сьогодні ви</font> <b>$st</b>"
                         } else {
-                            sb.append("Сьогодні ($todayStr): не знайдено")
+                            "<font color='#94A3B8'>Сьогодні:</font> немає в «$sheetName»"
                         }
 
-                        sb.append("\n")
-
-                        if (tomorrowCol != -1) {
-                            val dow = dowRow.optString(tomorrowCol).trim()
-                            val st = formatShift(
+                        val tomorrowHtml = if (tomorrowCol != -1) {
+                            val st = formatNiceStatus(
                                 values.getJSONArray(empRow).optString(tomorrowCol).trim(),
                                 backgrounds.getJSONArray(empRow).optString(tomorrowCol).trim()
                             )
-                            sb.append("Завтра ($tomorrowStr, $dow): $st")
+                            "<font color='#94A3B8'>Завтра ви</font> <b>$st</b>"
                         } else {
-                            sb.append("Завтра ($tomorrowStr): не знайдено в «$sheetName»")
+                            "<font color='#94A3B8'>Завтра:</font> немає в «$sheetName»"
                         }
 
-                        views.setTextViewText(R.id.widget_body, sb.toString())
+                        views.setTextViewText(
+                            R.id.widget_body,
+                            Html.fromHtml("$todayHtml<br>$tomorrowHtml", Html.FROM_HTML_MODE_LEGACY)
+                        )
                     } else {
-                        // РЕЖИМ: УСІ ПРАЦІВНИКИ (Сьогодні)
+                        // РЕЖИМ: КОМАНДА (Усі на сьогодні)
+                        views.setTextViewText(R.id.widget_title, "SES • Сьогодні, $todayStr число")
                         if (todayCol == -1) {
-                            views.setTextViewText(R.id.widget_title, "SES • $todayStr число")
                             views.setTextViewText(R.id.widget_body, "Дату не знайдено в «$sheetName»")
                         } else {
-                            val dow = dowRow.optString(todayCol).trim()
-                            views.setTextViewText(R.id.widget_title, "SES • Сьогодні, $todayStr ($dow)")
-                            val sb = StringBuilder()
+                            val lines = mutableListOf<String>()
                             for (r in 6..9) {
                                 val name = values.getJSONArray(r).optString(1).trim()
                                 if (name.isEmpty()) continue
-                                val st = formatShift(
+                                val st = formatNiceStatus(
                                     values.getJSONArray(r).optString(todayCol).trim(),
                                     backgrounds.getJSONArray(r).optString(todayCol).trim()
                                 )
-                                if (sb.isNotEmpty()) sb.append("\n")
-                                sb.append("$name — $st")
+                                lines.add("<font color='#E2E8F0'><b>$name</b></font> <font color='#64748B'>—</font> $st")
                             }
-                            views.setTextViewText(R.id.widget_body, sb.toString())
+                            views.setTextViewText(
+                                R.id.widget_body,
+                                Html.fromHtml(lines.joinToString("<br>"), Html.FROM_HTML_MODE_LEGACY)
+                            )
                         }
                     }
 
@@ -137,24 +149,28 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             return -1
         }
 
-        private fun formatShift(rawVal: String, hex: String): String {
+        private fun formatNiceStatus(rawVal: String, hex: String): String {
             val v = rawVal.uppercase()
             val color = classifyColor(hex)
             val num = v.toIntOrNull()
 
-            if (v == "Л") return "🏥 Лікарняний"
-            if (v == "В") return if (color == "red") "🔴 Вихідний" else "🏖 Відпустка"
-            if (color == "red") return "🔴 Вихідний"
-            if (color == "blue") {
-                val start = if (num != null) maxOf(10, 21 - (num + 1)) else 11
-                return "🔵 $start:00–21:00"
+            return when {
+                v == "Л" -> "<font color='#C084FC'>на лікарняному</font>"
+                v == "В" && color == "red" -> "<font color='#F87171'>Вихідний</font>"
+                v == "В" -> "<font color='#C084FC'>у відпустці</font>"
+                color == "red" -> "<font color='#F87171'>Вихідний</font>"
+                color == "blue" -> {
+                    val start = if (num != null) maxOf(10, 21 - (num + 1)) else 11
+                    "<font color='#60A5FA'>з $start до 21</font>"
+                }
+                color == "beige" -> {
+                    val end = if (num != null) minOf(21, 10 + (num + 1)) else 20
+                    "<font color='#FACC15'>з 10 до $end</font>"
+                }
+                color == "green" -> "<font color='#4ADE80'>з 10 до 21</font>"
+                v.isNotEmpty() -> "<font color='#4ADE80'>$v год.</font>"
+                else -> "<font color='#64748B'>—</font>"
             }
-            if (color == "beige") {
-                val end = if (num != null) minOf(21, 10 + (num + 1)) else 20
-                return "🟡 10:00–$end:00"
-            }
-            if (color == "green") return "🟢 10:00–21:00"
-            return if (v.isNotEmpty()) "🟢 $v год." else "⚪ —"
         }
 
         private fun classifyColor(hex: String): String {
@@ -179,9 +195,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        for (id in ids) {
-            updateSingleWidget(context, manager, id)
-        }
+        for (id in ids) updateSingleWidget(context, manager, id)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -199,6 +213,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         for (id in appWidgetIds) {
             prefs.remove("emp_row_$id")
             prefs.remove("emp_name_$id")
+            prefs.remove("opacity_$id")
         }
         prefs.apply()
     }
